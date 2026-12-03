@@ -1,0 +1,244 @@
+package drm
+
+// A dumb buffer shown through a framebuffer, made with `CreateDumb`. Its
+// pixels are 32-bit XRGB, `Pitch` bytes per line. Dropping it unmaps the
+// pixels and frees the framebuffer and the buffer while the card is open.
+struct DumbBuffer {
+    card i32
+    handle u32
+    framebuffer u32
+    width u32
+    height u32
+    pitch u32
+    size u64
+    pixels *u8
+
+    // Returns the framebuffer to show with `SetCrtc`.
+    fn Framebuffer(self) u32 {
+        self.framebuffer
+    }
+
+    // Returns the width in pixels.
+    fn Width(self) u32 {
+        self.width
+    }
+
+    // Returns the height in lines.
+    fn Height(self) u32 {
+        self.height
+    }
+
+    // Returns the bytes of one line.
+    fn Pitch(self) u32 {
+        self.pitch
+    }
+
+    // Returns the bytes of the whole buffer.
+    fn Size(self) u64 {
+        self.size
+    }
+
+    // Returns the mapped pixels, `Size` bytes.
+    //
+    // SAFETY: the pixels stay valid only while the buffer lives; reads and
+    // writes must stay below `Size`.
+    fn Pixels(self) *u8 {
+        self.pixels
+    }
+
+    fn drop(&self) void {
+        unmap(self.pixels, self.size)
+        removeFramebuffer(self.card, self.framebuffer)
+        destroyDumb(self.card, self.handle)
+    }
+}
+
+fn unmap(pixels *u8, size u64) void {
+    if isNull(pixels) return
+    // SAFETY: the pixels are the mapping of `size` bytes `mapPixels` made.
+    unsafe {
+        // Nothing is left to do when the mapping cannot be removed.
+        discard syscall("munmap", pixels, size)
+    }
+}
+
+fn removeFramebuffer(card i32, framebuffer u32) void {
+    if framebuffer == 0 return
+    // SAFETY: the slot is allocated here and freed before returning.
+    unsafe {
+        const slot = pointerCast<*u32>(allocate(1, sizeOf<u32>()))
+        *slot = framebuffer
+        // A card already closed has freed the framebuffer itself.
+        discard control(card, 175, sizeOf<u32>(), pointerCast<*void>(slot))
+        release(pointerCast<*void>(slot))
+    }
+}
+
+fn destroyDumb(card i32, handle u32) void {
+    if handle == 0 return
+    // SAFETY: the slot is allocated here and freed before returning.
+    unsafe {
+        const slot = pointerCast<*u32>(allocate(1, sizeOf<u32>()))
+        *slot = handle
+        // A card already closed has freed the buffer itself.
+        discard control(card, 180, sizeOf<u32>(), pointerCast<*void>(slot))
+        release(pointerCast<*void>(slot))
+    }
+}
+
+struct createdDumb {
+    code i32
+    handle u32
+    pitch u32
+    size u64
+}
+
+fn createDumbOnce(card i32, width u32, height u32) createdDumb {
+    const size = sizeOf<KernelDumb>()
+    // SAFETY: the request is allocated here and freed before returning.
+    unsafe {
+        const asked = pointerCast<*KernelDumb>(allocate(1, size))
+        *asked = KernelDumb {
+            Height = height
+            Width = width
+            Bits = 32
+            Flags = 0
+            Handle = 0
+            Pitch = 0
+            Size = 0
+        }
+        const code = control(card, 178, size, pointerCast<*void>(asked))
+        const out = createdDumb {
+            code = code
+            handle = (*asked).Handle
+            pitch = (*asked).Pitch
+            size = (*asked).Size
+        }
+        release(pointerCast<*void>(asked))
+        return out
+    }
+}
+
+struct addedFramebuffer {
+    code i32
+    id u32
+}
+
+fn addFramebuffer(
+    card i32,
+    width u32,
+    height u32,
+    made createdDumb
+) addedFramebuffer {
+    const size = sizeOf<KernelFramebuffer>()
+    // SAFETY: the request is allocated here and freed before returning.
+    unsafe {
+        const asked = pointerCast<*KernelFramebuffer>(allocate(1, size))
+        *asked = KernelFramebuffer {
+            Id = 0
+            Width = width
+            Height = height
+            Pitch = made.pitch
+            Bits = 32
+            Depth = 24
+            Handle = made.handle
+        }
+        const code = control(card, 174, size, pointerCast<*void>(asked))
+        const out = addedFramebuffer { code = code id = (*asked).Id }
+        release(pointerCast<*void>(asked))
+        return out
+    }
+}
+
+struct mapped {
+    code i32
+    pixels *u8
+}
+
+fn mapPixels(card i32, handle u32, length u64) mapped {
+    const size = sizeOf<KernelMap>()
+    // SAFETY: the memory is freed here; mmap takes integers only.
+    unsafe {
+        const asked = pointerCast<*KernelMap>(allocate(1, size))
+        *asked = KernelMap { Handle = handle Padding = 0 Offset = 0 }
+        const code = control(card, 179, size, pointerCast<*void>(asked))
+        const offset = (*asked).Offset
+        release(pointerCast<*void>(asked))
+        if code != 0 return mapped { code = code pixels = null<*u8>() }
+        const address = syscall("mmap", 0, length, 3, 1, card, offset)
+        if address < 0 && address >= -4095 {
+            return mapped { code = errnoOf(address) pixels = null<*u8>() }
+        }
+        const slot = pointerCast<*isize>(allocate(1, sizeOf<isize>()))
+        *slot = address
+        const pixels = *pointerCast<**u8>(slot)
+        release(pointerCast<*void>(slot))
+        return mapped { code = 0 pixels = pixels }
+    }
+}
+
+// Makes a dumb buffer of `width` by `height` pixels on an open card, a
+// framebuffer over it, and maps its pixels. The error is the errno.
+fn CreateDumb(card i32, width u32, height u32) Result<own DumbBuffer, i32> {
+    if !widePointers() return .Err(95)
+    if width == 0 || height == 0 return .Err(22)
+    const made = createDumbOnce(card, width, height)
+    if made.code != 0 return .Err(made.code)
+    const added = addFramebuffer(card, width, height, made)
+    if added.code != 0 {
+        destroyDumb(card, made.handle)
+        return .Err(added.code)
+    }
+    const shown = mapPixels(card, made.handle, made.size)
+    if shown.code != 0 {
+        removeFramebuffer(card, added.id)
+        destroyDumb(card, made.handle)
+        return .Err(shown.code)
+    }
+    .Ok(own DumbBuffer {
+        card = card
+        handle = made.handle
+        framebuffer = added.id
+        width = width
+        height = height
+        pitch = made.pitch
+        size = made.size
+        pixels = shown.pixels
+    })
+}
+
+// Shows a framebuffer through a CRTC on one connector in `mode`. The card
+// must be its DRM master. The error is the errno.
+fn SetCrtc(
+    card i32,
+    crtc u32,
+    connector u32,
+    framebuffer u32,
+    mode ModeInfo
+) Result<void, i32> {
+    if !widePointers() return .Err(95)
+    const size = sizeOf<KernelCrtc>()
+    // SAFETY: the request and the connector slot are freed here.
+    unsafe {
+        const connectors = pointerCast<*u32>(allocate(1, sizeOf<u32>()))
+        *connectors = connector
+        const asked = pointerCast<*KernelCrtc>(allocate(1, size))
+        *asked = KernelCrtc {
+            Connectors = connectors
+            ConnectorCount = 1
+            Id = crtc
+            Framebuffer = framebuffer
+            X = 0
+            Y = 0
+            GammaSize = 0
+            ModeValid = 1
+            Mode = mode
+        }
+        const code = control(card, 162, size, pointerCast<*void>(asked))
+        release(pointerCast<*void>(asked))
+        release(pointerCast<*void>(connectors))
+        if code != 0 return .Err(code)
+        return .Ok
+    }
+    .Err(5)
+}

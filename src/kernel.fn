@@ -1,0 +1,59 @@
+package drm
+
+extern c fn zeroedMemory(count usize, size usize) *void as calloc
+extern c fn releaseMemory(memory *void) void as free
+
+// Returns zeroed memory for `count` items of `size` bytes and one more, or
+// panics when there is none.
+fn allocate(count u32, size usize) *void {
+    const many = usize.From(count) + 1
+    // SAFETY: null from calloc is refused before use.
+    unsafe {
+        const memory = zeroedMemory(many, size)
+        if isNull(memory) {
+            panic("out of memory")
+        }
+        return memory
+    }
+}
+
+fn release(memory *void) void {
+    // SAFETY: the memory came from `allocate`, or is null, which free ignores.
+    unsafe {
+        releaseMemory(memory)
+    }
+}
+
+// Reports whether pointers are 64 bits wide, as the structures of this
+// package lay out the kernel's 64-bit pointer fields.
+fn widePointers() bool {
+    sizeOf<*void>() == 8
+}
+
+// Returns the number of a read-write DRM request.
+fn request(number u64, size usize) u64 {
+    3221225472 + u64.From(size) * 65536 + 25600 + number
+}
+
+// Returns the errno of a negative system call result.
+fn errnoOf(result isize) i32 {
+    const code = i32.From(-result) else {
+        return 5
+    }
+    code
+}
+
+// Sends a DRM request, asking again while the kernel is interrupted or
+// busy. Returns 0 or the errno.
+fn control(card i32, number u64, size usize, argument *void) i32 {
+    const code = request(number, size)
+    var result isize = -4
+    while result == -4 || result == -11 {
+        // SAFETY: `argument` holds one structure of `size` bytes.
+        unsafe {
+            result = syscall("ioctl", card, code, argument)
+        }
+    }
+    if result < 0 return errnoOf(result)
+    0
+}

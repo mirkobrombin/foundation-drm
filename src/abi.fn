@@ -1,0 +1,209 @@
+package drm
+
+// A display mode, laid out as `struct drm_mode_modeinfo`.
+@layout(c)
+struct ModeInfo {
+    // Holds the pixel clock in kHz.
+    Clock u32
+    // Holds the visible width in pixels.
+    Width u16
+    // Holds the start of the horizontal sync.
+    HorizontalSyncStart u16
+    // Holds the end of the horizontal sync.
+    HorizontalSyncEnd u16
+    // Holds the total width, blanking included.
+    HorizontalTotal u16
+    // Holds the horizontal skew.
+    HorizontalSkew u16
+    // Holds the visible height in lines.
+    Height u16
+    // Holds the start of the vertical sync.
+    VerticalSyncStart u16
+    // Holds the end of the vertical sync.
+    VerticalSyncEnd u16
+    // Holds the total height, blanking included.
+    VerticalTotal u16
+    // Holds the vertical scan count.
+    VerticalScan u16
+    // Holds the refresh rate in Hz.
+    Refresh u32
+    // Holds the DRM_MODE_FLAG bits.
+    Flags u32
+    // Holds the DRM_MODE_TYPE bits; 8 marks the preferred mode.
+    Kind u32
+    // Holds bytes 0 to 3 of the name, such as `1920x1080`, which ends in
+    // a NUL.
+    Name0 u32
+    // Holds bytes 4 to 7 of the name.
+    Name1 u32
+    // Holds bytes 8 to 11 of the name.
+    Name2 u32
+    // Holds bytes 12 to 15 of the name.
+    Name3 u32
+    // Holds bytes 16 to 19 of the name.
+    Name4 u32
+    // Holds bytes 20 to 23 of the name.
+    Name5 u32
+    // Holds bytes 24 to 27 of the name.
+    Name6 u32
+    // Holds bytes 28 to 31 of the name.
+    Name7 u32
+}
+
+// The request that lists a card, laid out as `struct drm_mode_card_res`.
+@layout(c)
+struct KernelResources {
+    // Holds where the kernel writes framebuffer ids.
+    Framebuffers *u32
+    // Holds where the kernel writes CRTC ids.
+    Crtcs *u32
+    // Holds where the kernel writes connector ids.
+    Connectors *u32
+    // Holds where the kernel writes encoder ids.
+    Encoders *u32
+    // Holds the number of framebuffers.
+    FramebufferCount u32
+    // Holds the number of CRTCs.
+    CrtcCount u32
+    // Holds the number of connectors.
+    ConnectorCount u32
+    // Holds the number of encoders.
+    EncoderCount u32
+    // Holds the smallest width the card scans out.
+    MinimumWidth u32
+    // Holds the largest width the card scans out.
+    MaximumWidth u32
+    // Holds the smallest height the card scans out.
+    MinimumHeight u32
+    // Holds the largest height the card scans out.
+    MaximumHeight u32
+}
+
+// The request that reads a connector, laid out as
+// `struct drm_mode_get_connector`.
+@layout(c)
+struct KernelConnector {
+    // Holds where the kernel writes encoder ids.
+    Encoders *u32
+    // Holds where the kernel writes modes.
+    Modes *ModeInfo
+    // Holds where the kernel writes property ids.
+    Properties *u32
+    // Holds where the kernel writes property values.
+    PropertyValues *u64
+    // Holds the number of modes.
+    ModeCount u32
+    // Holds the number of properties.
+    PropertyCount u32
+    // Holds the number of encoders.
+    EncoderCount u32
+    // Holds the encoder in use, 0 for none.
+    Encoder u32
+    // Holds the id of the connector.
+    Id u32
+    // Holds the DRM_MODE_CONNECTOR kind.
+    Kind u32
+    // Holds the number of the connector among those of its kind.
+    KindIndex u32
+    // Holds 1 when a display is attached, 2 when not, 3 when unknown.
+    Connection u32
+    // Holds the width of the display in millimetres.
+    WidthMillimetres u32
+    // Holds the height of the display in millimetres.
+    HeightMillimetres u32
+    // Holds the subpixel order.
+    Subpixel u32
+    // Holds nothing; aligns the structure.
+    Padding u32
+}
+
+// The request that reads an encoder, laid out as
+// `struct drm_mode_get_encoder`.
+@layout(c)
+struct KernelEncoder {
+    // Holds the id of the encoder.
+    Id u32
+    // Holds the DRM_MODE_ENCODER kind.
+    Kind u32
+    // Holds the CRTC it drives, 0 for none.
+    Crtc u32
+    // Holds the CRTCs it can drive, one bit each.
+    PossibleCrtcs u32
+    // Holds the encoders it can clone, one bit each.
+    PossibleClones u32
+}
+
+// The request that creates a dumb buffer, laid out as
+// `struct drm_mode_create_dumb`.
+@layout(c)
+struct KernelDumb {
+    // Holds the height in lines.
+    Height u32
+    // Holds the width in pixels.
+    Width u32
+    // Holds the bits per pixel.
+    Bits u32
+    // Holds no flags.
+    Flags u32
+    // Holds the handle the kernel gives the buffer.
+    Handle u32
+    // Holds the bytes of one line.
+    Pitch u32
+    // Holds the bytes of the whole buffer.
+    Size u64
+}
+
+// The request that makes a framebuffer, laid out as
+// `struct drm_mode_fb_cmd`.
+@layout(c)
+struct KernelFramebuffer {
+    // Holds the id the kernel gives the framebuffer.
+    Id u32
+    // Holds the width in pixels.
+    Width u32
+    // Holds the height in lines.
+    Height u32
+    // Holds the bytes of one line.
+    Pitch u32
+    // Holds the bits per pixel.
+    Bits u32
+    // Holds the colour depth.
+    Depth u32
+    // Holds the handle of the buffer behind it.
+    Handle u32
+}
+
+// The request that finds where a dumb buffer maps, laid out as
+// `struct drm_mode_map_dumb`.
+@layout(c)
+struct KernelMap {
+    // Holds the handle of the buffer.
+    Handle u32
+    // Holds nothing; aligns the structure.
+    Padding u32
+    // Holds the offset to map at.
+    Offset u64
+}
+
+// The request that sets a CRTC, laid out as `struct drm_mode_crtc`.
+@layout(c)
+struct KernelCrtc {
+    // Holds the connectors to drive.
+    Connectors *u32
+    // Holds the number of connectors.
+    ConnectorCount u32
+    // Holds the id of the CRTC.
+    Id u32
+    // Holds the framebuffer to show.
+    Framebuffer u32
+    // Holds the column of the framebuffer shown at the left edge.
+    X u32
+    // Holds the line of the framebuffer shown at the top edge.
+    Y u32
+    // Holds the size of the gamma table.
+    GammaSize u32
+    // Holds 1 when `Mode` is set.
+    ModeValid u32
+    // Holds the mode to show.
+    Mode ModeInfo
+}

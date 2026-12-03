@@ -1,0 +1,216 @@
+package drm
+
+import std.text
+
+// A connector of a card, read with `ReadConnector`.
+struct Connector {
+    id u32
+    encoder u32
+    connection u32
+    modes *ModeInfo
+    modeCount u32
+
+    // Returns the id of the connector.
+    fn Id(self) u32 {
+        self.id
+    }
+
+    // Returns the encoder in use, 0 for none.
+    fn Encoder(self) u32 {
+        self.encoder
+    }
+
+    // Reports whether a display is attached.
+    fn Connected(self) bool {
+        self.connection == 1
+    }
+
+    // Returns the number of modes the display offers.
+    fn ModeCount(self) u32 {
+        self.modeCount
+    }
+
+    // Returns mode `index`, the display's preferred mode first on most
+    // cards; `.None` past the last.
+    fn Mode(self, index u32) Option<ModeInfo> {
+        if index >= self.modeCount return .None
+        // SAFETY: `modes` holds `modeCount` modes.
+        unsafe {
+            return .Some(*(self.modes + usize.From(index)))
+        }
+        .None
+    }
+
+    fn drop(&self) void {
+        // SAFETY: the modes came from `allocate` and only this drop frees them.
+        unsafe {
+            release(pointerCast<*void>(self.modes))
+        }
+    }
+}
+
+struct readConnector {
+    code i32
+    grew bool
+    id u32
+    encoder u32
+    connection u32
+    modes *ModeInfo
+    modeCount u32
+}
+
+fn readConnectorOnce(card i32, id u32) readConnector {
+    const size = sizeOf<KernelConnector>()
+    // SAFETY: the requests are freed here; each list has a spare slot.
+    unsafe {
+        const counted = pointerCast<*KernelConnector>(allocate(1, size))
+        *counted = emptyConnector(id)
+        var code = control(card, 167, size, pointerCast<*void>(counted))
+        const modes = (*counted).ModeCount
+        const properties = (*counted).PropertyCount
+        const encoders = (*counted).EncoderCount
+        release(pointerCast<*void>(counted))
+        if code != 0 {
+            return readConnector {
+                code = code
+                grew = false
+                id = id
+                encoder = 0
+                connection = 0
+                modes = null<*ModeInfo>()
+                modeCount = 0
+            }
+        }
+        const listed = pointerCast<*KernelConnector>(allocate(1, size))
+        const word = sizeOf<u32>()
+        *listed = KernelConnector {
+            Encoders = pointerCast<*u32>(allocate(encoders, word))
+            Modes = pointerCast<*ModeInfo>(allocate(modes, sizeOf<ModeInfo>()))
+            Properties = pointerCast<*u32>(allocate(properties, word))
+            PropertyValues = pointerCast<*u64>(
+                allocate(properties, sizeOf<u64>())
+            )
+            ModeCount = modes
+            PropertyCount = properties
+            EncoderCount = encoders
+            Encoder = 0
+            Id = id
+            Kind = 0
+            KindIndex = 0
+            Connection = 0
+            WidthMillimetres = 0
+            HeightMillimetres = 0
+            Subpixel = 0
+            Padding = 0
+        }
+        code = control(card, 167, size, pointerCast<*void>(listed))
+        const grew = (*listed).ModeCount > modes ||
+            (*listed).PropertyCount > properties ||
+            (*listed).EncoderCount > encoders
+        const out = readConnector {
+            code = code
+            grew = grew
+            id = (*listed).Id
+            encoder = (*listed).Encoder
+            connection = (*listed).Connection
+            modes = (*listed).Modes
+            modeCount = (*listed).ModeCount
+        }
+        release(pointerCast<*void>((*listed).Encoders))
+        release(pointerCast<*void>((*listed).Properties))
+        release(pointerCast<*void>((*listed).PropertyValues))
+        release(pointerCast<*void>(listed))
+        return out
+    }
+}
+
+fn emptyConnector(id u32) KernelConnector {
+    // SAFETY: null lists ask the kernel only for the counts.
+    unsafe {
+        return KernelConnector {
+            Encoders = null<*u32>()
+            Modes = null<*ModeInfo>()
+            Properties = null<*u32>()
+            PropertyValues = null<*u64>()
+            ModeCount = 0
+            PropertyCount = 0
+            EncoderCount = 0
+            Encoder = 0
+            Id = id
+            Kind = 0
+            KindIndex = 0
+            Connection = 0
+            WidthMillimetres = 0
+            HeightMillimetres = 0
+            Subpixel = 0
+            Padding = 0
+        }
+    }
+}
+
+// Reads a connector of an open card: whether a display is attached, its
+// encoder and its modes, asking again while their number changes between
+// the two requests. The error is the errno.
+fn ReadConnector(card i32, id u32) Result<own Connector, i32> {
+    if !widePointers() return .Err(95)
+    var attempt = 0
+    while attempt < 4 {
+        const read = readConnectorOnce(card, id)
+        if read.code == 0 && !read.grew {
+            return .Ok(own Connector {
+                id = read.id
+                encoder = read.encoder
+                connection = read.connection
+                modes = read.modes
+                modeCount = read.modeCount
+            })
+        }
+        // SAFETY: a refused reading still owns its modes, freed only here.
+        unsafe {
+            release(pointerCast<*void>(read.modes))
+        }
+        if read.code != 0 return .Err(read.code)
+        attempt += 1
+    }
+    .Err(11)
+}
+
+fn printable(value u64) String {
+    const shown = " !\"#$%&'()*+,-./0123456789:;<=>?@" +
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`" +
+        "abcdefghijklmnopqrstuvwxyz{|}~"
+    if value < 32 || value > 126 return "?"
+    const one = text.Slice(shown, value - 32, value - 31) else {
+        return "?"
+    }
+    one
+}
+
+// Returns the bytes of one word of a mode name up to its NUL.
+fn nameWord(word u32) String {
+    var out = ""
+    var shift u32 = 0
+    while shift < 32 {
+        const value = (word >> shift) & 255
+        if value == 0 return out
+        out = out + printable(u64.From(value))
+        shift += 8
+    }
+    out
+}
+
+// Returns the name the kernel gives a mode, such as `1920x1080`, with any
+// byte outside printable ASCII shown as `?`.
+fn ModeName(mode ModeInfo) String {
+    const words = [
+        mode.Name0, mode.Name1, mode.Name2, mode.Name3,
+        mode.Name4, mode.Name5, mode.Name6, mode.Name7
+    ]
+    var out = ""
+    for word in words {
+        const part = nameWord(word)
+        out = out + part
+        if text.ByteLen(part) < 4 return out
+    }
+    out
+}

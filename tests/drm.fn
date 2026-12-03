@@ -1,0 +1,52 @@
+package drm
+
+test "the structures have the sizes of the kernel's" {
+    expect(sizeOf<ModeInfo>() == 68)
+    expect(sizeOf<KernelResources>() == 64)
+    expect(sizeOf<KernelConnector>() == 80)
+    expect(sizeOf<KernelEncoder>() == 20)
+    expect(sizeOf<KernelDumb>() == 32)
+    expect(sizeOf<KernelFramebuffer>() == 28)
+    expect(sizeOf<KernelMap>() == 16)
+    expect(sizeOf<KernelCrtc>() == 104)
+}
+
+test "the requests carry the numbers of drm_mode.h" {
+    expect(request(160, sizeOf<KernelResources>()) == 3225445536)
+    expect(request(167, sizeOf<KernelConnector>()) == 3226494119)
+    expect(request(162, sizeOf<KernelCrtc>()) == 3228066978)
+    expect(request(166, sizeOf<KernelEncoder>()) == 3222561958)
+    expect(request(178, sizeOf<KernelDumb>()) == 3223348402)
+    expect(request(174, sizeOf<KernelFramebuffer>()) == 3223086254)
+    expect(request(179, sizeOf<KernelMap>()) == 3222299827)
+    expect(request(175, sizeOf<u32>()) == 3221513391)
+    expect(request(180, sizeOf<u32>()) == 3221513396)
+}
+
+test "a mode name stops at its NUL" {
+    const mode = ModeInfo {
+        Clock = 148500
+        Width = 1920
+        HorizontalSyncStart = 2008
+        HorizontalSyncEnd = 2052
+        HorizontalTotal = 2200
+        HorizontalSkew = 0
+        Height = 1080
+        VerticalSyncStart = 1084
+        VerticalSyncEnd = 1089
+        VerticalTotal = 1125
+        VerticalScan = 0
+        Refresh = 60
+        Flags = 5
+        Kind = 72
+        Name0 = 808597809
+        Name1 = 942682488
+        Name2 = 48
+        Name3 = 0
+        Name4 = 0
+        Name5 = 0
+        Name6 = 0
+        Name7 = 0
+    }
+    expect(ModeName(mode) == "1920x1080")
+}

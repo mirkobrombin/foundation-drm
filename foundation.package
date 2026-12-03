@@ -1,0 +1,7 @@
+format foundation.package/v1
+name drm
+version 0.1.0
+sdk ^1.1.0
+fcs strict
+source src
+test_source tests
