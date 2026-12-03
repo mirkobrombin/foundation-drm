@@ -5,8 +5,10 @@ ioctls with no libdrm and no C.
 
 It covers what a program needs to put pixels on a screen without a
 compositor: list the connectors and CRTCs of a card, read a connector's
-modes, find the CRTC an encoder drives, make a mapped dumb buffer with a
-framebuffer over it, and show that framebuffer through a CRTC.
+modes and encoders, find the CRTCs an encoder can drive, make a mapped dumb
+buffer with a framebuffer over it, show that framebuffer through a CRTC,
+flip between framebuffers at the vertical blank, and hand the card to the
+next DRM master.
 
 ```
 dependency drm ^0.1.0 registry foundation
@@ -19,11 +21,18 @@ dependency drm ^0.1.0 registry foundation
 | `EncoderCrtc(card, encoder)` | `DRM_IOCTL_MODE_GETENCODER` |
 | `CreateDumb(card, width, height)` | `CREATE_DUMB`, `ADDFB`, `MAP_DUMB`, `mmap` |
 | `SetCrtc(card, crtc, connector, framebuffer, mode)` | `DRM_IOCTL_MODE_SETCRTC` |
+| `ReadEncoder(card, encoder)` | `DRM_IOCTL_MODE_GETENCODER` |
+| `PageFlip(card, crtc, framebuffer)`, `WaitFlip(card, milliseconds)` | `DRM_IOCTL_MODE_PAGE_FLIP`, `read` |
+| `MarkDirty(card, framebuffer, width, height)` | `DRM_IOCTL_MODE_DIRTYFB` |
+| `SetMaster(card)`, `DropMaster(card)` | `DRM_IOCTL_SET_MASTER`, `DRM_IOCTL_DROP_MASTER` |
+| `DriverName(card)` | `DRM_IOCTL_VERSION` |
 
 Lists are read twice, first for their counts and then for their contents,
 and read again while a hotplug changes a count between the two requests.
 Errors are errno values. A `DumbBuffer` unmaps its pixels and frees its
-framebuffer and buffer when dropped; `SetCrtc` needs the card's DRM master.
+framebuffer and buffer when dropped; `SetCrtc` and `PageFlip` need the
+card's DRM master. `FirmwareDriver` tells apart drivers such as `simpledrm`
+that only show what the firmware left and give way to the real driver.
 
 ```fn
 const resources = drm.ReadResources(card) else { return }

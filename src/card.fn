@@ -160,3 +160,37 @@ fn EncoderCrtc(card i32, encoder u32) Result<u32, i32> {
     }
     .Err(5)
 }
+
+// An encoder of a card, read with `ReadEncoder`.
+struct Encoder {
+    // Holds the CRTC it drives, 0 for none.
+    Crtc u32
+    // Holds the CRTCs it can drive, one bit for each in the order of
+    // `Resources.Crtc`.
+    PossibleCrtcs u32
+}
+
+// Reads an encoder of an open card. The error is the errno.
+fn ReadEncoder(card i32, encoder u32) Result<Encoder, i32> {
+    const size = sizeOf<KernelEncoder>()
+    // SAFETY: the request is allocated here and freed before returning.
+    unsafe {
+        const asked = pointerCast<*KernelEncoder>(allocate(1, size))
+        *asked = KernelEncoder {
+            Id = encoder
+            Kind = 0
+            Crtc = 0
+            PossibleCrtcs = 0
+            PossibleClones = 0
+        }
+        const code = control(card, 166, size, pointerCast<*void>(asked))
+        const found = Encoder {
+            Crtc = (*asked).Crtc
+            PossibleCrtcs = (*asked).PossibleCrtcs
+        }
+        release(pointerCast<*void>(asked))
+        if code != 0 return .Err(code)
+        return .Ok(found)
+    }
+    .Err(5)
+}

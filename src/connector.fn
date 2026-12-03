@@ -9,6 +9,8 @@ struct Connector {
     connection u32
     modes *ModeInfo
     modeCount u32
+    encoders *u32
+    encoderCount u32
 
     // Returns the id of the connector.
     fn Id(self) u32 {
@@ -41,10 +43,43 @@ struct Connector {
         .None
     }
 
+    // Returns the mode the display prefers, or its first mode when none is
+    // marked; `.None` when it offers none.
+    fn PreferredMode(self) Option<ModeInfo> {
+        var index u32 = 0
+        while index < self.modeCount {
+            match self.Mode(index) {
+                Some(mode): {
+                    if (mode.Kind & 8) != 0 return .Some(mode)
+                }
+                None: {}
+            }
+            index += 1
+        }
+        self.Mode(0)
+    }
+
+    // Returns the number of encoders that can drive the connector.
+    fn EncoderCount(self) u32 {
+        self.encoderCount
+    }
+
+    // Returns the id of encoder `index` of those that can drive the
+    // connector, or 0 past the last.
+    fn EncoderAt(self, index u32) u32 {
+        if index >= self.encoderCount return 0
+        // SAFETY: `encoders` holds `encoderCount` ids.
+        unsafe {
+            return *(self.encoders + usize.From(index))
+        }
+        0
+    }
+
     fn drop(&self) void {
-        // SAFETY: the modes came from `allocate` and only this drop frees them.
+        // SAFETY: the lists came from `allocate` and only this drop frees them.
         unsafe {
             release(pointerCast<*void>(self.modes))
+            release(pointerCast<*void>(self.encoders))
         }
     }
 }
@@ -57,6 +92,8 @@ struct readConnector {
     connection u32
     modes *ModeInfo
     modeCount u32
+    encoders *u32
+    encoderCount u32
 }
 
 fn readConnectorOnce(card i32, id u32) readConnector {
@@ -79,6 +116,8 @@ fn readConnectorOnce(card i32, id u32) readConnector {
                 connection = 0
                 modes = null<*ModeInfo>()
                 modeCount = 0
+                encoders = null<*u32>()
+                encoderCount = 0
             }
         }
         const listed = pointerCast<*KernelConnector>(allocate(1, size))
@@ -115,8 +154,9 @@ fn readConnectorOnce(card i32, id u32) readConnector {
             connection = (*listed).Connection
             modes = (*listed).Modes
             modeCount = (*listed).ModeCount
+            encoders = (*listed).Encoders
+            encoderCount = (*listed).EncoderCount
         }
-        release(pointerCast<*void>((*listed).Encoders))
         release(pointerCast<*void>((*listed).Properties))
         release(pointerCast<*void>((*listed).PropertyValues))
         release(pointerCast<*void>(listed))
@@ -163,11 +203,14 @@ fn ReadConnector(card i32, id u32) Result<own Connector, i32> {
                 connection = read.connection
                 modes = read.modes
                 modeCount = read.modeCount
+                encoders = read.encoders
+                encoderCount = read.encoderCount
             })
         }
-        // SAFETY: a refused reading still owns its modes, freed only here.
+        // SAFETY: a refused reading still owns its lists, freed only here.
         unsafe {
             release(pointerCast<*void>(read.modes))
+            release(pointerCast<*void>(read.encoders))
         }
         if read.code != 0 return .Err(read.code)
         attempt += 1

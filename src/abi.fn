@@ -207,3 +207,75 @@ struct KernelCrtc {
     // Holds the mode to show.
     Mode ModeInfo
 }
+
+// The request that names the driver of a card, laid out as
+// `struct drm_version`.
+@layout(c)
+struct KernelVersion {
+    // Holds the major version of the driver.
+    Major i32
+    // Holds the minor version of the driver.
+    Minor i32
+    // Holds the patch level of the driver.
+    Patch i32
+    // Holds nothing; aligns the structure.
+    Padding i32
+    // Holds the length of the name.
+    NameLength u64
+    // Holds where the kernel writes the name.
+    Name *u8
+    // Holds the length of the date.
+    DateLength u64
+    // Holds where the kernel writes the date.
+    Date *u8
+    // Holds the length of the description.
+    DescriptionLength u64
+    // Holds where the kernel writes the description.
+    Description *u8
+}
+
+// The request that shows a framebuffer at the next vertical blank, laid
+// out as `struct drm_mode_crtc_page_flip`.
+@layout(c)
+struct KernelPageFlip {
+    // Holds the id of the CRTC.
+    Crtc u32
+    // Holds the framebuffer to show.
+    Framebuffer u32
+    // Holds the DRM_MODE_PAGE_FLIP bits; 1 asks for an event.
+    Flags u32
+    // Holds nothing.
+    Reserved u32
+    // Holds a value the event carries back.
+    UserData u64
+}
+
+// A rectangle of a framebuffer that changed, laid out as
+// `struct drm_clip_rect`.
+@layout(c)
+struct ClipRect {
+    // Holds the left edge.
+    Left u16
+    // Holds the top edge.
+    Top u16
+    // Holds the right edge, past the last column.
+    Right u16
+    // Holds the bottom edge, past the last line.
+    Bottom u16
+}
+
+// The request that tells a card a framebuffer changed, laid out as
+// `struct drm_mode_fb_dirty_cmd`.
+@layout(c)
+struct KernelDirty {
+    // Holds the id of the framebuffer.
+    Framebuffer u32
+    // Holds no flags.
+    Flags u32
+    // Holds the fill colour, unused here.
+    Color u32
+    // Holds the number of rectangles.
+    ClipCount u32
+    // Holds the rectangles that changed.
+    Clips *ClipRect
+}

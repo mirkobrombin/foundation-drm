@@ -1,0 +1,191 @@
+package drm
+
+fn simpleRequest(card i32, number u64) i32 {
+    const code u64 = 25600 + number
+    var result isize = -4
+    while result == -4 {
+        // SAFETY: the request takes no argument.
+        unsafe {
+            result = syscall("ioctl", card, code, 0)
+        }
+    }
+    if result < 0 return errnoOf(result)
+    0
+}
+
+// Makes this process the DRM master of an open card, which changing what
+// it shows needs. The error is the errno.
+fn SetMaster(card i32) Result<void, i32> {
+    const code = simpleRequest(card, 30)
+    if code != 0 return .Err(code)
+    .Ok
+}
+
+// Gives up the DRM master of an open card so another process can take it.
+// The error is the errno.
+fn DropMaster(card i32) Result<void, i32> {
+    const code = simpleRequest(card, 31)
+    if code != 0 return .Err(code)
+    .Ok
+}
+
+// Returns the name of the driver of an open card, such as `i915` or
+// `simpledrm`. The error is the errno.
+fn DriverName(card i32) Result<String, i32> {
+    const size = sizeOf<KernelVersion>()
+    // SAFETY: the requests and the name are allocated and freed here.
+    unsafe {
+        const counted = pointerCast<*KernelVersion>(allocate(1, size))
+        var code = control(card, 0, size, pointerCast<*void>(counted))
+        const length = (*counted).NameLength
+        release(pointerCast<*void>(counted))
+        if code != 0 return .Err(code)
+        const count = u32.From(length) else {
+            return .Err(75)
+        }
+        const name = pointerCast<*u8>(allocate(count, 1))
+        const listed = pointerCast<*KernelVersion>(allocate(1, size))
+        *listed = KernelVersion {
+            Major = 0
+            Minor = 0
+            Patch = 0
+            Padding = 0
+            NameLength = length
+            Name = name
+            DateLength = 0
+            Date = null<*u8>()
+            DescriptionLength = 0
+            Description = null<*u8>()
+        }
+        code = control(card, 0, size, pointerCast<*void>(listed))
+        const written = smaller((*listed).NameLength, length)
+        release(pointerCast<*void>(listed))
+        if code != 0 {
+            release(pointerCast<*void>(name))
+            return .Err(code)
+        }
+        var out = ""
+        var index u64 = 0
+        while index < written {
+            const byte = u64.From(*(name + usize.From(index)))
+            if byte == 0 break
+            out = out + printable(byte)
+            index += 1
+        }
+        release(pointerCast<*void>(name))
+        return .Ok(out)
+    }
+    .Err(5)
+}
+
+fn edge(value u32) u16 {
+    match u16.From(value) {
+        Ok(found): found
+        Err(error): 65535
+    }
+}
+
+fn smaller(first u64, second u64) u64 {
+    if first < second return first
+    second
+}
+
+// Reports whether a driver only scans out the framebuffer the firmware
+// left, such as `simpledrm`, and gives way to the real driver of the card
+// when it loads.
+fn FirmwareDriver(name String) bool {
+    name == "simpledrm" || name == "efidrm" || name == "vesadrm" ||
+        name == "ofdrm"
+}
+
+// Shows a framebuffer on a CRTC at the next vertical blank, asking the
+// card for an event when it does. The error is the errno.
+fn PageFlip(card i32, crtc u32, framebuffer u32) Result<void, i32> {
+    const size = sizeOf<KernelPageFlip>()
+    // SAFETY: the request is allocated here and freed before returning.
+    unsafe {
+        const asked = pointerCast<*KernelPageFlip>(allocate(1, size))
+        *asked = KernelPageFlip {
+            Crtc = crtc
+            Framebuffer = framebuffer
+            Flags = 1
+            Reserved = 0
+            UserData = 0
+        }
+        const code = control(card, 176, size, pointerCast<*void>(asked))
+        release(pointerCast<*void>(asked))
+        if code != 0 return .Err(code)
+        return .Ok
+    }
+    .Err(5)
+}
+
+// Tells the card the whole of a framebuffer changed, which cards that
+// copy it out, such as `simpledrm` and USB displays, wait for. Cards that
+// scan it out directly refuse the request, which changes nothing.
+fn MarkDirty(card i32, framebuffer u32, width u32, height u32) void {
+    const size = sizeOf<KernelDirty>()
+    const right = edge(width)
+    const bottom = edge(height)
+    // SAFETY: the request and its rectangle are allocated and freed here.
+    unsafe {
+        const clip = pointerCast<*ClipRect>(allocate(1, sizeOf<ClipRect>()))
+        *clip = ClipRect { Left = 0 Top = 0 Right = right Bottom = bottom }
+        const asked = pointerCast<*KernelDirty>(allocate(1, size))
+        *asked = KernelDirty {
+            Framebuffer = framebuffer
+            Flags = 0
+            Color = 0
+            ClipCount = 1
+            Clips = clip
+        }
+        discard control(card, 177, size, pointerCast<*void>(asked))
+        release(pointerCast<*void>(asked))
+        release(pointerCast<*void>(clip))
+    }
+}
+
+// Waits up to `milliseconds` for the card to report that a page flip
+// finished, reading the events it queued. Returns false when none came in
+// time. The error is the errno.
+fn WaitFlip(card i32, milliseconds i32) Result<bool, i32> {
+    // SAFETY: the poll entry and the event buffer are allocated and freed here.
+    unsafe {
+        const entry = pointerCast<*u8>(allocate(8, 1))
+        *pointerCast<*i32>(entry) = card
+        *pointerCast<*i16>(entry + 4) = 1
+        var ready isize = -4
+        while ready == -4 {
+            ready = syscall("poll", entry, 1, milliseconds)
+        }
+        const events = *pointerCast<*i16>(entry + 6)
+        release(pointerCast<*void>(entry))
+        if ready < 0 return .Err(errnoOf(ready))
+        if ready == 0 || (events & 1) == 0 return .Ok(false)
+        const buffer = pointerCast<*u8>(allocate(1024, 1))
+        const read = syscall("read", card, buffer, 1024)
+        if read < 0 {
+            release(pointerCast<*void>(buffer))
+            return .Err(errnoOf(read))
+        }
+        const total = match u64.From(read) {
+            Ok(value): value
+            Err(error): 0
+        }
+        var at u64 = 0
+        var flipped = false
+        while at + 8 <= total {
+            const kind = *pointerCast<*u32>(buffer + usize.From(at))
+            const field = buffer + usize.From(at + 4)
+            const length = u64.From(*pointerCast<*u32>(field))
+            if kind == 2 {
+                flipped = true
+            }
+            if length < 8 break
+            at += length
+        }
+        release(pointerCast<*void>(buffer))
+        return .Ok(flipped)
+    }
+    .Err(5)
+}
