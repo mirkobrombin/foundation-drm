@@ -738,7 +738,7 @@ struct Atomic {
 
     // Commits like `Commit` and returns the fence the kernel signals once
     // the commit is shown, read through the OUT_FENCE_PTR property of
-    // `crtc`. The error is the errno.
+    // `crtc`. The error is the errno. The commit can be retried as it is.
     fn CommitWithFence(
         &self,
         card i32,
@@ -751,8 +751,10 @@ struct Atomic {
         unsafe {
             const slot = pointerCast<*i32>(allocate(1, sizeOf<i32>()))
             *slot = -1
+            const before = self.count
             self.Set(crtc, fenceProperty, addressOf(slot))
             const done = self.Commit(card, flags, 0)
+            self.count = before
             const fence = *slot
             release(pointerCast<*void>(slot))
             match done {

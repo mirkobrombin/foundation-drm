@@ -4,4 +4,5 @@ version 0.1.0
 sdk ^1.1.0
 fcs strict
 source src
+target linux
 test_source tests
