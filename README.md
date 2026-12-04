@@ -34,6 +34,8 @@ dependency drm ^0.1.0 registry foundation
 | `ReadProperties(card, object, kind)`, `PropertyName`, `FindProperty` | `DRM_IOCTL_MODE_OBJ_GETPROPERTIES`, `DRM_IOCTL_MODE_GETPROPERTY` |
 | `ModeBlob(card, mode)`, `DestroyBlob(card, blob)` | `DRM_IOCTL_MODE_CREATEPROPBLOB`, `DRM_IOCTL_MODE_DESTROYPROPBLOB` |
 | `NewAtomic()`, `Atomic.Set`, `Atomic.Commit(card, flags, data)` | `DRM_IOCTL_MODE_ATOMIC` |
+| `Atomic.CommitWithFence(card, flags, crtc, property)` | `DRM_IOCTL_MODE_ATOMIC` with `OUT_FENCE_PTR` |
+| `WaitFence(fence, milliseconds)` | `poll` on a sync file |
 
 Lists are read twice, first for their counts and then for their contents,
 and read again while a hotplug changes a count between the two requests.

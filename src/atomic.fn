@@ -736,6 +736,37 @@ struct Atomic {
         .Err(5)
     }
 
+    // Commits like `Commit` and returns the fence the kernel signals once
+    // the commit is shown, read through the OUT_FENCE_PTR property of
+    // `crtc`. The error is the errno.
+    fn CommitWithFence(
+        &self,
+        card i32,
+        flags u32,
+        crtc u32,
+        fenceProperty u32
+    ) Result<i32, i32> {
+        if !widePointers() return .Err(95)
+        // SAFETY: the slot outlives the commit and is freed here.
+        unsafe {
+            const slot = pointerCast<*i32>(allocate(1, sizeOf<i32>()))
+            *slot = -1
+            self.Set(crtc, fenceProperty, addressOf(slot))
+            const done = self.Commit(card, flags, 0)
+            const fence = *slot
+            release(pointerCast<*void>(slot))
+            match done {
+                Ok: {
+                    return .Ok(fence)
+                }
+                Err(error): {
+                    return .Err(error)
+                }
+            }
+        }
+        .Err(5)
+    }
+
     // Writes the entries grouped by object into `lists` and returns the
     // number of objects.
     fn group(self, lists grouped) u32 {
@@ -877,4 +908,36 @@ fn NewAtomic() own Atomic {
         }
     }
     panic("unreachable")
+}
+
+fn addressOf(slot *i32) u64 {
+    // SAFETY: the holder is freed here; it reads a pointer as an integer.
+    unsafe {
+        const holder = pointerCast<**i32>(allocate(1, sizeOf<*i32>()))
+        *holder = slot
+        const address = *pointerCast<*u64>(holder)
+        release(pointerCast<*void>(holder))
+        return address
+    }
+    0
+}
+
+// Waits at most `milliseconds` for a fence, such as the acquire fence of
+// a buffer, to signal; a negative number waits without limit. Returns
+// whether it signalled. A fence of -1 has signalled.
+fn WaitFence(fence i32, milliseconds i32) bool {
+    if fence < 0 return true
+    // SAFETY: the request holds one struct pollfd and is freed here.
+    unsafe {
+        const entry = pointerCast<*i32>(allocate(2, sizeOf<i32>()))
+        *entry = fence
+        *(entry + 1) = 1
+        var result isize = -4
+        while result == -4 {
+            result = syscall("poll", entry, 1, milliseconds)
+        }
+        release(pointerCast<*void>(entry))
+        return result > 0
+    }
+    false
 }
