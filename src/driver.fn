@@ -1,0 +1,129 @@
+package drm
+
+import std.bytes
+import std.collections
+
+// Returns the number of request `number` of a card's own driver, which DRM
+// numbers from 0x40 on: `writes` when the kernel reads an argument of
+// `size` bytes, none otherwise.
+fn driverRequest(writes bool, number u64, size u64) u64 {
+    const base u64 = 25664 + number
+    if !writes return base
+    1073741824 + size * 65536 + base
+}
+
+// Sends request `number` of the card's own driver with `data` as the
+// argument the kernel reads, asking again while it is interrupted. The
+// error is the errno.
+fn DriverWrite(card i32, number u64, data bytes.Bytes) Result<void, i32> {
+    const size = data.Len() else {
+        return .Err(22)
+    }
+    if size == 0 || size >= 16384 return .Err(22)
+    const count = u32.From(size) else {
+        return .Err(22)
+    }
+    const argument = allocate(count, 1)
+    var result isize = -22
+    // SAFETY: `argument` holds `size` bytes and is freed below.
+    unsafe {
+        const copied = data.CopyToRaw(pointerCast<*u8>(argument), size)
+        match copied {
+            Ok: {
+                result = -4
+                const code = driverRequest(true, number, size)
+                while result == -4 {
+                    result = syscall("ioctl", card, code, argument)
+                }
+            }
+            Err(error): {}
+        }
+    }
+    release(argument)
+    if result < 0 return .Err(errnoOf(result))
+    .Ok
+}
+
+// Sends request `number` of the card's own driver, one that takes no
+// argument. The error is the errno.
+fn DriverSignal(card i32, number u64) Result<void, i32> {
+    var result isize = -4
+    while result == -4 {
+        // SAFETY: the request takes no argument.
+        unsafe {
+            result = syscall("ioctl", card, driverRequest(false, number, 0), 0)
+        }
+    }
+    if result < 0 return .Err(errnoOf(result))
+    .Ok
+}
+
+// One event a card queued for this file.
+struct Event {
+    // Holds the kind of the event: 1 a vertical blank, 2 a finished page
+    // flip, 0x80000000 and on those of the card's own driver.
+    Kind u32
+    // Holds the bytes after the kind and the length.
+    Body own bytes.Bytes
+}
+
+// Reads the events queued for this file, waiting for one when the card
+// was opened to block. The error is the errno.
+fn ReadEvents(card i32) Result<own collections.Queue<Event>, i32> {
+    var events = collections.NewQueue<Event>()
+    const memory = allocate(4096, 1)
+    var read isize = -4
+    // SAFETY: every read stays inside the bytes the kernel filled in.
+    unsafe {
+        const buffer = pointerCast<*u8>(memory)
+        while read == -4 {
+            read = syscall("read", card, buffer, 4096)
+        }
+        const total = match u64.From(read) {
+            Ok(value): value
+            Err(error): 0
+        }
+        var at u64 = 0
+        while at + 8 <= total {
+            const header = buffer + usize.From(at)
+            const kind = *pointerCast<*u32>(header)
+            const length = u64.From(*pointerCast<*u32>(header + 4))
+            if length < 8 || at + length > total break
+            match bytesAt(buffer, at + 8, length - 8) {
+                Ok(body): {
+                    events.Enqueue(Event { Kind = kind Body = body })
+                }
+                Err(error): {
+                    break
+                }
+            }
+            at += length
+        }
+    }
+    release(memory)
+    if read < 0 return .Err(errnoOf(read))
+    .Ok(events)
+}
+
+fn bytesAt(buffer *u8, at u64, count u64) Result<own bytes.Bytes, i32> {
+    const made = bytes.NewBuilder(count + 1) else {
+        return .Err(12)
+    }
+    var builder = made
+    var index u64 = 0
+    while index < count {
+        var value u8 = 0
+        // SAFETY: the caller checked that `count` bytes from `at` were read.
+        unsafe {
+            value = *(buffer + usize.From(at + index))
+        }
+        builder.WriteByte(u64.From(value)) else {
+            return .Err(12)
+        }
+        index += 1
+    }
+    const finished = builder.Finish() else {
+        return .Err(12)
+    }
+    .Ok(finished)
+}

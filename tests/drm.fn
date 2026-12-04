@@ -1,5 +1,7 @@
 package drm
 
+import std.bytes
+
 test "the structures have the sizes of the kernel's" {
     expect(sizeOf<ModeInfo>() == 68)
     expect(sizeOf<KernelResources>() == 64)
@@ -104,4 +106,27 @@ test "an atomic set groups the values of each object in the order first set" {
 test "a property name stops at its NUL" {
     expect(nameOfWords(293288755782, 0, 0, 0) == "FB_ID")
     expect(nameOfWords(6436874518689565776, 17744, 0, 0) == "PLANE_TYPE")
+}
+
+test "a driver's own requests are numbered from 0x40 with their argument" {
+    expect(driverRequest(true, 0, 128) == 1082156096)
+    expect(driverRequest(false, 1, 0) == 25665)
+}
+
+test "a driver request on a closed descriptor fails with its errno" {
+    var signalled i32 = 0
+    match DriverSignal(-1, 0) {
+        Ok: {}
+        Err(error): {
+            signalled = error
+        }
+    }
+    var written i32 = 0
+    match DriverWrite(-1, 0, bytes.FromText("x")) {
+        Ok: {}
+        Err(error): {
+            written = error
+        }
+    }
+    expect(signalled == 9 && written == 9)
 }

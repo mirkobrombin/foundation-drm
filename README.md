@@ -35,6 +35,8 @@ dependency drm ^0.1.0 registry foundation
 | `ModeBlob(card, mode)`, `DestroyBlob(card, blob)` | `DRM_IOCTL_MODE_CREATEPROPBLOB`, `DRM_IOCTL_MODE_DESTROYPROPBLOB` |
 | `NewAtomic()`, `Atomic.Set`, `Atomic.Commit(card, flags, data)` | `DRM_IOCTL_MODE_ATOMIC` |
 | `Atomic.CommitWithFence(card, flags, crtc, property)` | `DRM_IOCTL_MODE_ATOMIC` with `OUT_FENCE_PTR` |
+| `DriverWrite(card, number, data)`, `DriverSignal(card, number)` | the driver's own requests, `DRM_COMMAND_BASE + number` |
+| `ReadEvents(card)` | `read`: vertical blanks, flips and the driver's own events |
 | `WaitFence(fence, milliseconds)` | `poll` on a sync file |
 
 Lists are read twice, first for their counts and then for their contents,
