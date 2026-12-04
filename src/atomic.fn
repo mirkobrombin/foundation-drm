@@ -1,0 +1,880 @@
+package drm
+
+// The request that sets a client capability, laid out as
+// `struct drm_set_client_cap`.
+@layout(c)
+struct KernelCapability {
+    // Holds the capability, such as 2 for universal planes or 3 for atomic.
+    Capability u64
+    // Holds the value to set.
+    Value u64
+}
+
+// The request that turns a dmabuf into a handle, laid out as
+// `struct drm_prime_handle`.
+@layout(c)
+struct KernelPrime {
+    // Holds the handle the kernel gives the buffer.
+    Handle u32
+    // Holds no flags.
+    Flags u32
+    // Holds the dmabuf descriptor.
+    Descriptor i32
+}
+
+// The request that releases a buffer handle, laid out as
+// `struct drm_gem_close`.
+@layout(c)
+struct KernelClose {
+    // Holds the handle to release.
+    Handle u32
+    // Holds nothing; aligns the structure.
+    Padding u32
+}
+
+// The request that makes a framebuffer from up to four planes, laid out as
+// `struct drm_mode_fb_cmd2`.
+@layout(c)
+struct KernelFramebuffer2 {
+    // Holds the id the kernel gives the framebuffer.
+    Id u32
+    // Holds the width in pixels.
+    Width u32
+    // Holds the height in lines.
+    Height u32
+    // Holds the DRM fourcc of the pixels.
+    Format u32
+    // Holds DRM_MODE_FB flags; 2 says the modifiers are set.
+    Flags u32
+    // Holds the handle of plane 0.
+    Handle0 u32
+    // Holds the handle of plane 1.
+    Handle1 u32
+    // Holds the handle of plane 2.
+    Handle2 u32
+    // Holds the handle of plane 3.
+    Handle3 u32
+    // Holds the bytes of one line of plane 0.
+    Pitch0 u32
+    // Holds the bytes of one line of plane 1.
+    Pitch1 u32
+    // Holds the bytes of one line of plane 2.
+    Pitch2 u32
+    // Holds the bytes of one line of plane 3.
+    Pitch3 u32
+    // Holds where plane 0 starts in its buffer.
+    Offset0 u32
+    // Holds where plane 1 starts in its buffer.
+    Offset1 u32
+    // Holds where plane 2 starts in its buffer.
+    Offset2 u32
+    // Holds where plane 3 starts in its buffer.
+    Offset3 u32
+    // Holds nothing; aligns the modifiers.
+    Padding u32
+    // Holds the modifier of plane 0.
+    Modifier0 u64
+    // Holds the modifier of plane 1.
+    Modifier1 u64
+    // Holds the modifier of plane 2.
+    Modifier2 u64
+    // Holds the modifier of plane 3.
+    Modifier3 u64
+}
+
+// The request that lists the planes of a card, laid out as
+// `struct drm_mode_get_plane_res`.
+@layout(c)
+struct KernelPlaneResources {
+    // Holds where the kernel writes plane ids.
+    Planes *u32
+    // Holds the number of planes.
+    PlaneCount u32
+    // Holds nothing; aligns the structure.
+    Padding u32
+}
+
+// The request that reads a plane, laid out as `struct drm_mode_get_plane`.
+@layout(c)
+struct KernelPlane {
+    // Holds the id of the plane.
+    Id u32
+    // Holds the CRTC the plane is on, 0 when none.
+    Crtc u32
+    // Holds the framebuffer the plane shows, 0 when none.
+    Framebuffer u32
+    // Holds one bit for each CRTC index the plane can be on.
+    PossibleCrtcs u32
+    // Holds the size of the gamma table.
+    GammaSize u32
+    // Holds the number of pixel formats.
+    FormatCount u32
+    // Holds where the kernel writes the pixel formats.
+    Formats *u32
+}
+
+// The request that reads the properties of an object, laid out as
+// `struct drm_mode_obj_get_properties`.
+@layout(c)
+struct KernelProperties {
+    // Holds where the kernel writes property ids.
+    Ids *u32
+    // Holds where the kernel writes property values.
+    Values *u64
+    // Holds the number of properties.
+    Count u32
+    // Holds the id of the object.
+    Object u32
+    // Holds the kind of the object, such as `PlaneObject()`.
+    Kind u32
+    // Holds nothing; aligns the structure.
+    Padding u32
+}
+
+// The request that reads a property, laid out as
+// `struct drm_mode_get_property`.
+@layout(c)
+struct KernelProperty {
+    // Holds where the kernel writes the allowed values.
+    Values *u64
+    // Holds where the kernel writes the enum names.
+    Enums *u8
+    // Holds the id of the property.
+    Id u32
+    // Holds DRM_MODE_PROP flags.
+    Flags u32
+    // Holds bytes 0 to 7 of the name, which ends in a NUL.
+    Name0 u64
+    // Holds bytes 8 to 15 of the name.
+    Name1 u64
+    // Holds bytes 16 to 23 of the name.
+    Name2 u64
+    // Holds bytes 24 to 31 of the name.
+    Name3 u64
+    // Holds the number of allowed values.
+    ValueCount u32
+    // Holds the number of enum names.
+    EnumCount u32
+}
+
+// The request that stores a blob, laid out as
+// `struct drm_mode_create_blob`.
+@layout(c)
+struct KernelBlob {
+    // Holds the bytes to store.
+    Data *void
+    // Holds the number of bytes.
+    Length u32
+    // Holds the id the kernel gives the blob.
+    Id u32
+}
+
+// The request that commits object properties at once, laid out as
+// `struct drm_mode_atomic`.
+@layout(c)
+struct KernelAtomic {
+    // Holds DRM_MODE_ATOMIC and DRM_MODE_PAGE_FLIP flags.
+    Flags u32
+    // Holds the number of objects.
+    ObjectCount u32
+    // Holds the object ids.
+    Objects *u32
+    // Holds how many properties each object sets.
+    PropertyCounts *u32
+    // Holds the property ids, grouped by object.
+    Properties *u32
+    // Holds the property values, in the same order.
+    Values *u64
+    // Holds nothing.
+    Reserved u64
+    // Holds what the page flip event carries back.
+    UserData u64
+}
+
+// Returns the capability that shows every plane, primary and cursor
+// included.
+fn UniversalPlanes() u64 {
+    2
+}
+
+// Returns the capability that allows atomic commits.
+fn AtomicCapability() u64 {
+    3
+}
+
+// Returns the object kind of a CRTC.
+fn CrtcObject() u32 {
+    3435973836
+}
+
+// Returns the object kind of a connector.
+fn ConnectorObject() u32 {
+    3233857728
+}
+
+// Returns the object kind of a plane.
+fn PlaneObject() u32 {
+    4008636142
+}
+
+// Returns the commit flag that only checks a commit.
+fn TestOnly() u32 {
+    256
+}
+
+// Returns the commit flag that returns before the commit is shown.
+fn Nonblocking() u32 {
+    512
+}
+
+// Returns the commit flag that allows a mode change.
+fn AllowModeset() u32 {
+    1024
+}
+
+// Returns the commit flag that asks for an event once the commit is shown.
+fn FlipEvent() u32 {
+    1
+}
+
+// Sets a client capability of an open card. The error is the errno.
+fn SetClientCapability(card i32, capability u64, value u64) Result<void, i32> {
+    const size = sizeOf<KernelCapability>()
+    // SAFETY: the request is allocated and freed here.
+    unsafe {
+        const asked = pointerCast<*KernelCapability>(allocate(1, size))
+        *asked = KernelCapability { Capability = capability Value = value }
+        const code = control(card, 13, size, pointerCast<*void>(asked))
+        release(pointerCast<*void>(asked))
+        if code != 0 return .Err(code)
+        return .Ok
+    }
+    .Err(5)
+}
+
+// Turns a dmabuf of this card into a buffer handle, which `CloseHandle`
+// releases. The error is the errno.
+fn ImportBuffer(card i32, descriptor i32) Result<u32, i32> {
+    const size = sizeOf<KernelPrime>()
+    // SAFETY: the request is allocated and freed here.
+    unsafe {
+        const asked = pointerCast<*KernelPrime>(allocate(1, size))
+        *asked = KernelPrime { Handle = 0 Flags = 0 Descriptor = descriptor }
+        const code = control(card, 46, size, pointerCast<*void>(asked))
+        const handle = (*asked).Handle
+        release(pointerCast<*void>(asked))
+        if code != 0 return .Err(code)
+        return .Ok(handle)
+    }
+    .Err(5)
+}
+
+// Releases a buffer handle.
+fn CloseHandle(card i32, handle u32) void {
+    if handle == 0 return
+    const size = sizeOf<KernelClose>()
+    // SAFETY: the request is allocated and freed here.
+    unsafe {
+        const asked = pointerCast<*KernelClose>(allocate(1, size))
+        *asked = KernelClose { Handle = handle Padding = 0 }
+        // A card already closed has released the handle itself.
+        discard control(card, 9, size, pointerCast<*void>(asked))
+        release(pointerCast<*void>(asked))
+    }
+}
+
+// One plane of the pixels of a framebuffer.
+struct FramebufferPlane {
+    // Holds the buffer handle.
+    Handle u32
+    // Holds the bytes of one line.
+    Pitch u32
+    // Holds where the plane starts in the buffer.
+    Offset u32
+}
+
+fn planeAt(planes [FramebufferPlane], index usize) FramebufferPlane {
+    if index >= len(planes) {
+        return FramebufferPlane { Handle = 0 Pitch = 0 Offset = 0 }
+    }
+    planes[index]
+}
+
+// Makes a framebuffer of `format`, a DRM fourcc, from one to four planes
+// with linear layout. `RemoveFramebuffer` releases it. The error is the
+// errno.
+fn AddFramebuffer(
+    card i32,
+    width u32,
+    height u32,
+    format u32,
+    planes [FramebufferPlane]
+) Result<u32, i32> {
+    if !widePointers() return .Err(95)
+    if len(planes) == 0 || len(planes) > 4 return .Err(22)
+    const first = planeAt(planes, 0)
+    const second = planeAt(planes, 1)
+    const third = planeAt(planes, 2)
+    const fourth = planeAt(planes, 3)
+    const size = sizeOf<KernelFramebuffer2>()
+    // SAFETY: the request is allocated and freed here.
+    unsafe {
+        const asked = pointerCast<*KernelFramebuffer2>(allocate(1, size))
+        *asked = KernelFramebuffer2 {
+            Id = 0
+            Width = width
+            Height = height
+            Format = format
+            Flags = 0
+            Handle0 = first.Handle
+            Handle1 = second.Handle
+            Handle2 = third.Handle
+            Handle3 = fourth.Handle
+            Pitch0 = first.Pitch
+            Pitch1 = second.Pitch
+            Pitch2 = third.Pitch
+            Pitch3 = fourth.Pitch
+            Offset0 = first.Offset
+            Offset1 = second.Offset
+            Offset2 = third.Offset
+            Offset3 = fourth.Offset
+            Padding = 0
+            Modifier0 = 0
+            Modifier1 = 0
+            Modifier2 = 0
+            Modifier3 = 0
+        }
+        const code = control(card, 184, size, pointerCast<*void>(asked))
+        const id = (*asked).Id
+        release(pointerCast<*void>(asked))
+        if code != 0 return .Err(code)
+        return .Ok(id)
+    }
+    .Err(5)
+}
+
+// Releases a framebuffer made with `AddFramebuffer`.
+fn RemoveFramebuffer(card i32, framebuffer u32) void {
+    removeFramebuffer(card, framebuffer)
+}
+
+// The planes of a card, read with `ReadPlanes`.
+struct Planes {
+    ids *u32
+    count u32
+
+    // Returns the number of planes.
+    fn Count(self) u32 {
+        self.count
+    }
+
+    // Returns the id of plane `index`, or 0 past the last.
+    fn At(self, index u32) u32 {
+        if index >= self.count return 0
+        // SAFETY: `ids` holds `count` ids.
+        unsafe {
+            return *(self.ids + usize.From(index))
+        }
+        0
+    }
+
+    fn drop(&self) void {
+        // SAFETY: the list came from `allocate` and only this drop frees it.
+        unsafe {
+            release(pointerCast<*void>(self.ids))
+        }
+    }
+}
+
+// Reads the planes of an open card; without `UniversalPlanes` set only
+// overlay planes are listed. The error is the errno.
+fn ReadPlanes(card i32) Result<own Planes, i32> {
+    if !widePointers() return .Err(95)
+    const size = sizeOf<KernelPlaneResources>()
+    var attempt = 0
+    while attempt < 4 {
+        // SAFETY: the requests are freed here; the list has a spare slot.
+        unsafe {
+            const counted =
+                pointerCast<*KernelPlaneResources>(allocate(1, size))
+            var code = control(card, 181, size, pointerCast<*void>(counted))
+            const count = (*counted).PlaneCount
+            release(pointerCast<*void>(counted))
+            if code != 0 return .Err(code)
+            const ids = pointerCast<*u32>(allocate(count, sizeOf<u32>()))
+            const listed = pointerCast<*KernelPlaneResources>(allocate(1, size))
+            *listed = KernelPlaneResources {
+                Planes = ids
+                PlaneCount = count
+                Padding = 0
+            }
+            code = control(card, 181, size, pointerCast<*void>(listed))
+            const found = (*listed).PlaneCount
+            release(pointerCast<*void>(listed))
+            if code == 0 && found <= count {
+                return .Ok(own Planes { ids = ids count = found })
+            }
+            release(pointerCast<*void>(ids))
+            if code != 0 return .Err(code)
+        }
+        attempt += 1
+    }
+    .Err(11)
+}
+
+// A plane of a card, read with `ReadPlane`.
+struct Plane {
+    // Holds the id of the plane.
+    Id u32
+    // Holds the CRTC the plane is on, 0 when none.
+    Crtc u32
+    // Holds the framebuffer the plane shows, 0 when none.
+    Framebuffer u32
+    // Holds one bit for each CRTC index the plane can be on.
+    PossibleCrtcs u32
+}
+
+// Reads a plane of an open card. The error is the errno.
+fn ReadPlane(card i32, id u32) Result<Plane, i32> {
+    if !widePointers() return .Err(95)
+    const size = sizeOf<KernelPlane>()
+    // SAFETY: the request is allocated and freed here; no formats are asked.
+    unsafe {
+        const asked = pointerCast<*KernelPlane>(allocate(1, size))
+        *asked = KernelPlane {
+            Id = id
+            Crtc = 0
+            Framebuffer = 0
+            PossibleCrtcs = 0
+            GammaSize = 0
+            FormatCount = 0
+            Formats = null<*u32>()
+        }
+        const code = control(card, 182, size, pointerCast<*void>(asked))
+        const plane = Plane {
+            Id = id
+            Crtc = (*asked).Crtc
+            Framebuffer = (*asked).Framebuffer
+            PossibleCrtcs = (*asked).PossibleCrtcs
+        }
+        release(pointerCast<*void>(asked))
+        if code != 0 return .Err(code)
+        return .Ok(plane)
+    }
+    .Err(5)
+}
+
+// The properties of an object, read with `ReadProperties`.
+struct Properties {
+    ids *u32
+    values *u64
+    count u32
+
+    // Returns the number of properties.
+    fn Count(self) u32 {
+        self.count
+    }
+
+    // Returns the id of property `index`, or 0 past the last.
+    fn Id(self, index u32) u32 {
+        if index >= self.count return 0
+        // SAFETY: `ids` holds `count` ids.
+        unsafe {
+            return *(self.ids + usize.From(index))
+        }
+        0
+    }
+
+    // Returns the value of property `index`, or 0 past the last.
+    fn Value(self, index u32) u64 {
+        if index >= self.count return 0
+        // SAFETY: `values` holds `count` values.
+        unsafe {
+            return *(self.values + usize.From(index))
+        }
+        0
+    }
+
+    fn drop(&self) void {
+        // SAFETY: the lists came from `allocate` and only this drop frees them.
+        unsafe {
+            release(pointerCast<*void>(self.ids))
+            release(pointerCast<*void>(self.values))
+        }
+    }
+}
+
+// Reads the properties of an object of `kind`, such as `PlaneObject()`.
+// The error is the errno.
+fn ReadProperties(card i32, object u32, kind u32) Result<own Properties, i32> {
+    if !widePointers() return .Err(95)
+    const size = sizeOf<KernelProperties>()
+    var attempt = 0
+    while attempt < 4 {
+        // SAFETY: the requests are freed here; each list has a spare slot.
+        unsafe {
+            const counted = pointerCast<*KernelProperties>(allocate(1, size))
+            *counted = KernelProperties {
+                Ids = null<*u32>()
+                Values = null<*u64>()
+                Count = 0
+                Object = object
+                Kind = kind
+                Padding = 0
+            }
+            var code = control(card, 185, size, pointerCast<*void>(counted))
+            const count = (*counted).Count
+            release(pointerCast<*void>(counted))
+            if code != 0 return .Err(code)
+            const ids = pointerCast<*u32>(allocate(count, sizeOf<u32>()))
+            const values = pointerCast<*u64>(allocate(count, sizeOf<u64>()))
+            const listed = pointerCast<*KernelProperties>(allocate(1, size))
+            *listed = KernelProperties {
+                Ids = ids
+                Values = values
+                Count = count
+                Object = object
+                Kind = kind
+                Padding = 0
+            }
+            code = control(card, 185, size, pointerCast<*void>(listed))
+            const found = (*listed).Count
+            release(pointerCast<*void>(listed))
+            if code == 0 && found <= count {
+                return .Ok(own Properties {
+                    ids = ids
+                    values = values
+                    count = found
+                })
+            }
+            release(pointerCast<*void>(ids))
+            release(pointerCast<*void>(values))
+            if code != 0 return .Err(code)
+        }
+        attempt += 1
+    }
+    .Err(11)
+}
+
+// Returns the name of a property, such as `FB_ID`. The error is the errno.
+fn PropertyName(card i32, property u32) Result<String, i32> {
+    if !widePointers() return .Err(95)
+    const size = sizeOf<KernelProperty>()
+    // SAFETY: the request is allocated and freed here; no values are asked.
+    unsafe {
+        const asked = pointerCast<*KernelProperty>(allocate(1, size))
+        (*asked).Id = property
+        const code = control(card, 170, size, pointerCast<*void>(asked))
+        const read = *asked
+        const name = nameOfWords(read.Name0, read.Name1, read.Name2, read.Name3)
+        release(pointerCast<*void>(asked))
+        if code != 0 return .Err(code)
+        return .Ok(name)
+    }
+    .Err(5)
+}
+
+fn nameOfWords(first u64, second u64, third u64, fourth u64) String {
+    var out = ""
+    for word in [first, second, third, fourth] {
+        var shift u64 = 0
+        while shift < 64 {
+            const value = (word >> shift) & 255
+            if value == 0 return out
+            out = out + printable(value)
+            shift += 8
+        }
+    }
+    out
+}
+
+// Finds the property of an object named `name`; 0 when it has none.
+fn FindProperty(card i32, object u32, kind u32, name String) u32 {
+    const properties = ReadProperties(card, object, kind) else error {
+        return 0
+    }
+    var index u32 = 0
+    while index < properties.Count() {
+        const id = properties.Id(index)
+        match PropertyName(card, id) {
+            Ok(found): {
+                if found == name return id
+            }
+            Err(error): {}
+        }
+        index += 1
+    }
+    0
+}
+
+// Stores a display mode as a blob, as the MODE_ID property of a CRTC
+// takes it. `DestroyBlob` releases it. The error is the errno.
+fn ModeBlob(card i32, mode ModeInfo) Result<u32, i32> {
+    if !widePointers() return .Err(95)
+    const size = sizeOf<KernelBlob>()
+    // SAFETY: the mode copy and the request are allocated and freed here.
+    unsafe {
+        const copy = pointerCast<*ModeInfo>(allocate(1, sizeOf<ModeInfo>()))
+        *copy = mode
+        const asked = pointerCast<*KernelBlob>(allocate(1, size))
+        const length = u32.From(sizeOf<ModeInfo>()) else {
+            return .Err(22)
+        }
+        *asked = KernelBlob {
+            Data = pointerCast<*void>(copy)
+            Length = length
+            Id = 0
+        }
+        const code = control(card, 189, size, pointerCast<*void>(asked))
+        const id = (*asked).Id
+        release(pointerCast<*void>(asked))
+        release(pointerCast<*void>(copy))
+        if code != 0 return .Err(code)
+        return .Ok(id)
+    }
+    .Err(5)
+}
+
+// Releases a blob made with `ModeBlob`.
+fn DestroyBlob(card i32, blob u32) void {
+    if blob == 0 return
+    // SAFETY: the slot is allocated here and freed before returning.
+    unsafe {
+        const slot = pointerCast<*u32>(allocate(1, sizeOf<u32>()))
+        *slot = blob
+        discard control(card, 190, sizeOf<u32>(), pointerCast<*void>(slot))
+        release(pointerCast<*void>(slot))
+    }
+}
+
+// Property values to commit at once with `Atomic.Commit`. Values set on
+// the same object are grouped when committed, in the order first set.
+struct Atomic {
+    objects *u32
+    properties *u32
+    values *u64
+    count u32
+    room u32
+
+    // Returns how many values are set.
+    fn Count(self) u32 {
+        self.count
+    }
+
+    // Sets `property` of `object` to `value`.
+    fn Set(&self, object u32, property u32, value u64) void {
+        if self.count == self.room {
+            self.grow()
+        }
+        // SAFETY: grow left room for one more entry in each list.
+        unsafe {
+            const at = usize.From(self.count)
+            *(self.objects + at) = object
+            *(self.properties + at) = property
+            *(self.values + at) = value
+        }
+        self.count += 1
+    }
+
+    fn grow(&self) void {
+        const room = self.room * 2 + 16
+        // SAFETY: new lists hold `room` entries; old ones go once copied.
+        unsafe {
+            const objects = pointerCast<*u32>(allocate(room, sizeOf<u32>()))
+            const properties = pointerCast<*u32>(allocate(room, sizeOf<u32>()))
+            const values = pointerCast<*u64>(allocate(room, sizeOf<u64>()))
+            var index usize = 0
+            while index < usize.From(self.count) {
+                *(objects + index) = *(self.objects + index)
+                *(properties + index) = *(self.properties + index)
+                *(values + index) = *(self.values + index)
+                index += 1
+            }
+            release(pointerCast<*void>(self.objects))
+            release(pointerCast<*void>(self.properties))
+            release(pointerCast<*void>(self.values))
+            self.objects = objects
+            self.properties = properties
+            self.values = values
+        }
+        self.room = room
+    }
+
+    // Forgets every value, keeping the room.
+    fn Clear(&self) void {
+        self.count = 0
+    }
+
+    // Commits the values with `flags`, such as `TestOnly()` or
+    // `Nonblocking() | FlipEvent()`; `data` comes back in the flip event.
+    // The error is the errno.
+    fn Commit(self, card i32, flags u32, data u64) Result<void, i32> {
+        if !widePointers() return .Err(95)
+        if self.count == 0 return .Ok
+        const lists = newGrouped(self.count)
+        const objects = self.group(lists)
+        const size = sizeOf<KernelAtomic>()
+        // SAFETY: the request is freed here; the lists outlive the request.
+        unsafe {
+            const asked = pointerCast<*KernelAtomic>(allocate(1, size))
+            *asked = KernelAtomic {
+                Flags = flags
+                ObjectCount = objects
+                Objects = lists.objects
+                PropertyCounts = lists.counts
+                Properties = lists.properties
+                Values = lists.values
+                Reserved = 0
+                UserData = data
+            }
+            const code = control(card, 188, size, pointerCast<*void>(asked))
+            release(pointerCast<*void>(asked))
+            lists.free()
+            if code != 0 return .Err(code)
+            return .Ok
+        }
+        .Err(5)
+    }
+
+    // Writes the entries grouped by object into `lists` and returns the
+    // number of objects.
+    fn group(self, lists grouped) u32 {
+        var objects u32 = 0
+        var written u32 = 0
+        var index u32 = 0
+        while index < self.count {
+            const object = self.objectAt(index)
+            if !self.seenBefore(object, index) {
+                const many = self.copyObject(lists, object, index, written)
+                lists.setObject(objects, object, many)
+                written += many
+                objects += 1
+            }
+            index += 1
+        }
+        objects
+    }
+
+    // Copies the entries of `object` from `index` on into `lists` at
+    // `written` and returns how many there were.
+    fn copyObject(self, lists grouped, object u32, index u32, written u32) u32 {
+        var many u32 = 0
+        var scan = index
+        while scan < self.count {
+            if self.objectAt(scan) == object {
+                lists.setEntry(written + many, self.entryAt(scan))
+                many += 1
+            }
+            scan += 1
+        }
+        many
+    }
+
+    fn objectAt(self, index u32) u32 {
+        // SAFETY: callers pass an index below `count`.
+        unsafe {
+            return *(self.objects + usize.From(index))
+        }
+        0
+    }
+
+    fn entryAt(self, index u32) entry {
+        // SAFETY: callers pass an index below `count`.
+        unsafe {
+            const at = usize.From(index)
+            return entry {
+                property = *(self.properties + at)
+                value = *(self.values + at)
+            }
+        }
+        entry { property = 0 value = 0 }
+    }
+
+    fn seenBefore(self, object u32, before u32) bool {
+        var index u32 = 0
+        while index < before {
+            if self.objectAt(index) == object return true
+            index += 1
+        }
+        false
+    }
+
+    fn drop(&self) void {
+        // SAFETY: the lists came from `allocate` and only this drop frees them.
+        unsafe {
+            release(pointerCast<*void>(self.objects))
+            release(pointerCast<*void>(self.properties))
+            release(pointerCast<*void>(self.values))
+        }
+    }
+}
+
+struct entry {
+    property u32
+    value u64
+}
+
+// The lists an atomic commit hands the kernel.
+struct grouped {
+    objects *u32
+    counts *u32
+    properties *u32
+    values *u64
+
+    fn setObject(self, index u32, object u32, count u32) void {
+        // SAFETY: the lists hold as many entries as the set had values.
+        unsafe {
+            const at = usize.From(index)
+            *(self.objects + at) = object
+            *(self.counts + at) = count
+        }
+    }
+
+    fn setEntry(self, index u32, value entry) void {
+        // SAFETY: the lists hold as many entries as the set had values.
+        unsafe {
+            const at = usize.From(index)
+            *(self.properties + at) = value.property
+            *(self.values + at) = value.value
+        }
+    }
+
+    fn free(self) void {
+        // SAFETY: the lists came from `newGrouped` and are freed once.
+        unsafe {
+            release(pointerCast<*void>(self.objects))
+            release(pointerCast<*void>(self.counts))
+            release(pointerCast<*void>(self.properties))
+            release(pointerCast<*void>(self.values))
+        }
+    }
+}
+
+fn newGrouped(count u32) grouped {
+    const word = sizeOf<u32>()
+    // SAFETY: each list holds `count` entries and one more.
+    unsafe {
+        return grouped {
+            objects = pointerCast<*u32>(allocate(count, word))
+            counts = pointerCast<*u32>(allocate(count, word))
+            properties = pointerCast<*u32>(allocate(count, word))
+            values = pointerCast<*u64>(allocate(count, sizeOf<u64>()))
+        }
+    }
+    panic("unreachable")
+}
+
+// Starts an empty set of property values.
+fn NewAtomic() own Atomic {
+    // SAFETY: the lists start with room for sixteen entries.
+    unsafe {
+        return own Atomic {
+            objects = pointerCast<*u32>(allocate(16, sizeOf<u32>()))
+            properties = pointerCast<*u32>(allocate(16, sizeOf<u32>()))
+            values = pointerCast<*u64>(allocate(16, sizeOf<u64>()))
+            count = 0
+            room = 16
+        }
+    }
+    panic("unreachable")
+}

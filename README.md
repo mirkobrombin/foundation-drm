@@ -8,7 +8,8 @@ compositor: list the connectors and CRTCs of a card, read a connector's
 modes and encoders, find the CRTCs an encoder can drive, make a mapped dumb
 buffer with a framebuffer over it, show that framebuffer through a CRTC,
 flip between framebuffers at the vertical blank, and hand the card to the
-next DRM master.
+next DRM master. A compositor can also import dmabufs of the card, make
+framebuffers over them and place them on planes with atomic commits.
 
 ```
 dependency drm ^0.1.0 registry foundation
@@ -26,6 +27,13 @@ dependency drm ^0.1.0 registry foundation
 | `MarkDirty(card, framebuffer, width, height)` | `DRM_IOCTL_MODE_DIRTYFB` |
 | `SetMaster(card)`, `DropMaster(card)` | `DRM_IOCTL_SET_MASTER`, `DRM_IOCTL_DROP_MASTER` |
 | `DriverName(card)` | `DRM_IOCTL_VERSION` |
+| `SetClientCapability(card, capability, value)` | `DRM_IOCTL_SET_CLIENT_CAP` |
+| `ImportBuffer(card, descriptor)`, `CloseHandle(card, handle)` | `DRM_IOCTL_PRIME_FD_TO_HANDLE`, `DRM_IOCTL_GEM_CLOSE` |
+| `AddFramebuffer(card, width, height, format, planes)`, `RemoveFramebuffer` | `DRM_IOCTL_MODE_ADDFB2`, `DRM_IOCTL_MODE_RMFB` |
+| `ReadPlanes(card)`, `ReadPlane(card, id)` | `DRM_IOCTL_MODE_GETPLANERESOURCES`, `DRM_IOCTL_MODE_GETPLANE` |
+| `ReadProperties(card, object, kind)`, `PropertyName`, `FindProperty` | `DRM_IOCTL_MODE_OBJ_GETPROPERTIES`, `DRM_IOCTL_MODE_GETPROPERTY` |
+| `ModeBlob(card, mode)`, `DestroyBlob(card, blob)` | `DRM_IOCTL_MODE_CREATEPROPBLOB`, `DRM_IOCTL_MODE_DESTROYPROPBLOB` |
+| `NewAtomic()`, `Atomic.Set`, `Atomic.Commit(card, flags, data)` | `DRM_IOCTL_MODE_ATOMIC` |
 
 Lists are read twice, first for their counts and then for their contents,
 and read again while a hotplug changes a count between the two requests.

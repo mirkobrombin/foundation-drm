@@ -50,3 +50,58 @@ test "a mode name stops at its NUL" {
     }
     expect(ModeName(mode) == "1920x1080")
 }
+
+test "the atomic structures have the sizes of the kernel's" {
+    expect(sizeOf<KernelCapability>() == 16)
+    expect(sizeOf<KernelPrime>() == 12)
+    expect(sizeOf<KernelClose>() == 8)
+    expect(sizeOf<KernelFramebuffer2>() == 104)
+    expect(sizeOf<KernelPlaneResources>() == 16)
+    expect(sizeOf<KernelPlane>() == 32)
+    expect(sizeOf<KernelProperties>() == 32)
+    expect(sizeOf<KernelProperty>() == 64)
+    expect(sizeOf<KernelBlob>() == 16)
+    expect(sizeOf<KernelAtomic>() == 56)
+}
+
+test "the atomic requests carry the numbers of drm.h" {
+    expect(request(188, sizeOf<KernelAtomic>()) == 3224921276)
+    expect(request(184, sizeOf<KernelFramebuffer2>()) == 3228067000)
+    expect(request(46, sizeOf<KernelPrime>()) == 3222037550)
+    expect(request(182, sizeOf<KernelPlane>()) == 3223348406)
+    expect(request(185, sizeOf<KernelProperties>()) == 3223348409)
+    expect(request(170, sizeOf<KernelProperty>()) == 3225445546)
+    expect(request(189, sizeOf<KernelBlob>()) == 3222299837)
+    expect(request(181, sizeOf<KernelPlaneResources>()) == 3222299829)
+}
+
+test "an atomic set groups the values of each object in the order first set" {
+    var atomic = NewAtomic()
+    var index u32 = 0
+    while index < 20 {
+        atomic.Set(10 + index % 3, 100 + index, u64.From(index))
+        index += 1
+    }
+    expect(atomic.Count() == 20)
+    const lists = newGrouped(20)
+    expect(atomic.group(lists) == 3)
+    // SAFETY: the lists hold twenty entries each and are freed below.
+    unsafe {
+        const objects = lists.objects
+        const counts = lists.counts
+        const properties = lists.properties
+        expect(*objects == 10 && *(objects + 1) == 11 && *(objects + 2) == 12)
+        expect(*counts == 7 && *(counts + 1) == 7 && *(counts + 2) == 6)
+        expect(*properties == 100 && *(properties + 1) == 103)
+        expect(*(properties + 7) == 101)
+        expect(*(lists.values + 19) == 17)
+    }
+    lists.free()
+    atomic.Clear()
+    expect(atomic.Count() == 0)
+}
+
+test "a property name stops at its NUL" {
+    expect(nameOfWords(293288755782, 0, 0, 0) == "FB_ID")
+    expect(nameOfWords(6436874518689565776, 17744, 0, 0) == "PLANE_TYPE")
+}
