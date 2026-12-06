@@ -1,0 +1,80 @@
+package drm
+
+import std.bytes
+import std.format
+
+// Reports whether an open card drives a screen: render-only GPUs have no
+// CRTC and cannot be asked for their resources.
+fn IsDisplayCard(card i32) bool {
+    const resources = ReadResources(card) else {
+        return false
+    }
+    resources.CrtcCount() > 0
+}
+
+// Returns the path of the first card under /dev/dri that drives a screen,
+// skipping render-only GPUs that may take a lower number. The error is the
+// errno of the last card tried, 19 when there is none.
+fn FindDisplayCard() Result<String, i32> {
+    var failure = 19
+    var index u32 = 0
+    while index < 16 {
+        const path = "/dev/dri/card" + format.U32(index)
+        const card = openCard(path)
+        if card < 0 {
+            if card != -2 {
+                failure = -card
+            }
+            index += 1
+            continue
+        }
+        const shows = IsDisplayCard(card)
+        closeCard(card)
+        if shows return .Ok(path)
+        index += 1
+    }
+    .Err(failure)
+}
+
+fn openCard(path String) i32 {
+    const data = bytes.FromText(path)
+    const length = data.Len() else {
+        return -22
+    }
+    const room = u32.From(length + 1) else {
+        return -36
+    }
+    var result isize = -22
+    // SAFETY: the name is allocated with room for its NUL and freed here.
+    unsafe {
+        const name = pointerCast<*u8>(allocate(room, 1))
+        var at u64 = 0
+        while at < length {
+            const byte = data.At(at) else {
+                release(pointerCast<*void>(name))
+                return -22
+            }
+            const narrow = u8.From(byte) else {
+                release(pointerCast<*void>(name))
+                return -22
+            }
+            *(name + usize.From(at)) = narrow
+            at += 1
+        }
+        *(name + usize.From(length)) = 0
+        result = syscall("openat", -100, name, 524290, 0)
+        release(pointerCast<*void>(name))
+    }
+    if result < 0 return -errnoOf(result)
+    const card = i32.From(result) else {
+        return -24
+    }
+    card
+}
+
+fn closeCard(card i32) void {
+    // SAFETY: the descriptor was opened by `openCard` and is closed once.
+    unsafe {
+        discard syscall("close", card)
+    }
+}

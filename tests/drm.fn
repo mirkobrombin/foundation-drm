@@ -1,6 +1,7 @@
 package drm
 
 import std.bytes
+import std.text
 
 test "the structures have the sizes of the kernel's" {
     expect(sizeOf<ModeInfo>() == 68)
@@ -129,4 +130,15 @@ test "a driver request on a closed descriptor fails with its errno" {
         }
     }
     expect(signalled == 9 && written == 9)
+}
+
+test "a descriptor that is not a card does not drive a screen" {
+    expect(!IsDisplayCard(-1))
+}
+
+test "looking for a screen answers with a card path or an errno" {
+    match FindDisplayCard() {
+        Ok(path): expect(text.StartsWith(path, "/dev/dri/card"))
+        Err(error): expect(error > 0)
+    }
 }
